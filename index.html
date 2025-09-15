@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Flight Routes Map</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    html, body, #map { height:100%; margin:0; }
+    .legend { background:white; padding:8px 10px; border-radius:4px; }
+    .legend div{margin-bottom:4px;}
+    .legend span{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:middle;}
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const DATA_URL = "https://script.google.com/macros/s/AKfycbxLeUoUVIVC_E3uAG3I11eSe8kU-J60DRrH9dbBykJPI4Q3MxkgCLcajhPPWk65bzuL/exec"; // replace
+
+    const map = L.map('map').setView([51.3, 10.2], 6);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom:18, attribution:'&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const customerColors = {};
+    const palette = ['#1f77b4','#ff7f0e','#2ca02c','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
+    function getColor(customer){
+      if(!customer) return '#999999';
+      const key = customer.toLowerCase();
+      if(!customerColors[key]){
+        const idx = Object.keys(customerColors).length % palette.length;
+        customerColors[key] = palette[idx];
+      }
+      return customerColors[key];
+    }
+
+    function styleFeature(f){
+      const status = String(f.properties.status||'').toLowerCase();
+      if(status==='complete'){
+        return {color:getColor(f.properties.customer), weight:3, opacity:0.9};
+      } else if(status==='incomplete'){
+        return {color:'#d62728', weight:3, opacity:0.9};
+      }
+      return {color:'#999999', weight:3, opacity:0.5};
+    }
+
+    function onEachFeature(f, layer){
+      const p=f.properties;
+      layer.bindPopup(
+        `<b>${p.filename||'Route'}</b><br>`+
+        `<b>Customer:</b> ${p.customer||'Unknown'}<br>`+
+        `<b>Status:</b> ${p.status||'–'}<br>`+
+        `<b>Distance:</b> ${p.dist_km||'n/a'} km`
+      );
+    }
+
+    const legend = L.control({position:'bottomleft'});
+    legend.onAdd = ()=> {
+      const div=L.DomUtil.create('div','legend');
+      div.innerHTML='<b>Legend</b><br>';
+      return div;
+    };
+    legend.addTo(map);
+
+    fetch(DATA_URL+'?t='+Date.now())
+      .then(r=>r.json())
+      .then(geojson=>{
+        const layer = L.geoJSON(geojson,{style:styleFeature,onEachFeature}).addTo(map);
+        if(layer.getLayers().length>0) map.fitBounds(layer.getBounds(),{padding:[20,20]});
+
+        const customers=[...new Set(geojson.features.map(f=>f.properties.customer).filter(Boolean))];
+        const div=document.querySelector('.legend');
+        div.innerHTML='<b>Legend</b><br>';
+        customers.forEach(c=>{
+          div.innerHTML+=`<div><span style="background:${getColor(c)}"></span>${c} (complete)</div>`;
+        });
+        div.innerHTML+='<div><span style="background:#d62728"></span>Incomplete</div>'+
+                       '<div><span style="background:#999999"></span>Unknown</div>';
+      })
+      .catch(err=>console.error(err));
+  </script>
+</body>
+</html>
